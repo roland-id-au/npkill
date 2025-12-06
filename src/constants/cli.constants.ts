@@ -97,6 +97,18 @@ export const OPTIONS: ICliOptions[] = [
     name: 'jsonSimple',
   },
   {
+    arg: ['-a', '--age'],
+    description:
+      'Filter results older than a specified timespan (e.g., "7d", "1m", "1y").',
+    name: 'age',
+  },
+  {
+    arg: ['-Ds', '--delete-as-discovered'],
+    description:
+      'Delete target folders as they are discovered, instead of waiting for the full scan to complete.',
+    name: 'delete-as-discovered',
+  },
+  {
     arg: ['-v', '--version'],
     description: 'Show version.',
     name: 'version',

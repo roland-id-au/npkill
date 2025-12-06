@@ -5,6 +5,7 @@ import {
   formatSize,
 } from '../../src/utils/unit-conversions.js';
 import { isSafeToDelete } from '../../src/utils/is-safe-to-delete.js';
+import { parseHumanTimespan } from '../../src/utils/parse-human-timespan.js';
 
 describe('unit-conversions', () => {
   it('#convertBytesToKB', () => {
@@ -97,5 +98,77 @@ describe('is-safe-to-delete', () => {
       isSafeToDelete('/home/user/.angular', [...target, '.angular']),
     ).toBeTruthy();
     expect(isSafeToDelete('/home/user/dIst', [...target, 'dIst'])).toBeTruthy();
+  });
+});
+
+describe('parseHumanTimespan', () => {
+  const MOCK_CURRENT_TIME = new Date('2025-12-07T12:00:00.000Z').getTime(); // Consistent mock time
+
+  beforeAll(() => {
+    // Mock Date.now() to ensure consistent test results
+    jest.spyOn(Date, 'now').mockReturnValue(MOCK_CURRENT_TIME);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks(); // Restore original Date.now()
+  });
+
+  it('should parse "1h" correctly', () => {
+    const expectedCutoff = MOCK_CURRENT_TIME - 3600000; // 1 hour in ms
+    expect(parseHumanTimespan('1h')).toBe(expectedCutoff);
+  });
+
+  it('should parse "2d" correctly', () => {
+    const expectedCutoff = MOCK_CURRENT_TIME - 2 * 24 * 3600000; // 2 days in ms
+    expect(parseHumanTimespan('2d')).toBe(expectedCutoff);
+  });
+
+  it('should parse "3w" correctly', () => {
+    const expectedCutoff = MOCK_CURRENT_TIME - 3 * 7 * 24 * 3600000; // 3 weeks in ms
+    expect(parseHumanTimespan('3w')).toBe(expectedCutoff);
+  });
+
+  it('should parse "4m" (months) correctly', () => {
+    const expectedCutoff = MOCK_CURRENT_TIME - 4 * 30 * 24 * 3600000; // 4 * 30 days (approx)
+    expect(parseHumanTimespan('4mo')).toBe(expectedCutoff); // `ms` uses 'mo' for months
+  });
+
+  it('should parse "5y" correctly', () => {
+    const expectedCutoff = MOCK_CURRENT_TIME - 5 * 365 * 24 * 3600000; // 5 * 365 days (approx)
+    expect(parseHumanTimespan('5y')).toBe(expectedCutoff);
+  });
+
+  it('should return null for invalid format "1"', () => {
+    expect(parseHumanTimespan('1')).toBeNull();
+  });
+
+  it('should return null for invalid format "abc"', () => {
+    expect(parseHumanTimespan('abc')).toBeNull();
+  });
+
+  it('should return null for invalid unit "1z"', () => {
+    expect(parseHumanTimespan('1z')).toBeNull();
+  });
+
+  it('should return null for negative duration "-1d"', () => {
+    expect(parseHumanTimespan('-1d')).toBeNull();
+  });
+
+  it('should return null for zero duration "0s"', () => {
+    expect(parseHumanTimespan('0s')).toBeNull();
+  });
+
+  it('should return null for an empty string', () => {
+    expect(parseHumanTimespan('')).toBeNull();
+  });
+
+  it('should return null for input with only units', () => {
+    expect(parseHumanTimespan('h')).toBeNull();
+  });
+
+  it('should handle large durations', () => {
+    const largeDuration = '1000y';
+    const expectedCutoff = MOCK_CURRENT_TIME - ms(largeDuration); // Use require for `ms` in test
+    expect(parseHumanTimespan(largeDuration)).toBe(expectedCutoff);
   });
 });

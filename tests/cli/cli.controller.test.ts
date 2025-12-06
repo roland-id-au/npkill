@@ -365,6 +365,36 @@ describe('CliController test', () => {
       });
     });
 
+    describe('--age parameter', () => {
+      it('Should set the ageFilter in config', () => {
+        const ageValue = '7d';
+        mockParameters({ age: ageValue });
+        cliController.init();
+        expect(cliController['config'].ageFilter).toBe(ageValue);
+      });
+
+      it('Should set the ageFilter in config with a different value', () => {
+        const ageValue = '1m';
+        mockParameters({ age: ageValue });
+        cliController.init();
+        expect(cliController['config'].ageFilter).toBe(ageValue);
+      });
+    });
+
+    describe('--delete-as-discovered parameter', () => {
+      it('Should set deleteAsDiscovered to true', () => {
+        mockParameters({ 'delete-as-discovered': true });
+        cliController.init();
+        expect(cliController['config'].deleteAsDiscovered).toBe(true);
+      });
+
+      it('Should also set yes to true when deleteAsDiscovered is true', () => {
+        mockParameters({ 'delete-as-discovered': true });
+        cliController.init();
+        expect(cliController['config'].yes).toBe(true);
+      });
+    });
+
     describe('--json and --json-stream options', () => {
       it('Should enable JSON stream mode when --json-stream is provided', () => {
         mockParameters({ jsonStream: true });

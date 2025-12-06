@@ -215,6 +215,43 @@ export abstract class FileService implements IFileService {
     };
   }
 
+  async getNodeRelatedModificationTime(
+    folderPath: string,
+  ): Promise<number | null> {
+    const parentDir = path.join(folderPath, '../');
+    const packageLockPath = path.join(parentDir, 'package-lock.json');
+    const packageJsonPath = path.join(parentDir, 'package.json');
+
+    let mtime = 0;
+
+    try {
+      const packageLockStat = await stat(packageLockPath); // Using stat from fs/promises
+      mtime = Math.max(mtime, packageLockStat.mtimeMs);
+    } catch (e) {
+      // package-lock.json not found or accessible
+    }
+
+    if (mtime === 0) {
+      try {
+        const packageJsonStat = await stat(packageJsonPath); // Using stat from fs/promises
+        mtime = Math.max(mtime, packageJsonStat.mtimeMs);
+      } catch (e) {
+        // package.json not found or accessible
+      }
+    }
+
+    if (mtime === 0) {
+      try {
+        const folderStat = await stat(path); // Using stat from fs/promises
+        mtime = Math.max(mtime, folderStat.mtimeMs);
+      } catch (e) {
+        // folder itself not accessible
+      }
+    }
+
+    return mtime === 0 ? null : mtime;
+  }
+
   async getFileStatsInDir(dirname: string): Promise<IFileStat[]> {
     const ignoredFolders = ['node_modules', '.git', 'coverage', 'dist'];
 

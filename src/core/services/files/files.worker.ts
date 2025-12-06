@@ -1,10 +1,10 @@
-import { Dir, Dirent } from 'fs';
 import { lstat, opendir, readdir } from 'fs/promises';
 import EventEmitter from 'events';
 import { WorkerMessage, WorkerScanOptions } from './files.worker.service.js';
 import { join } from 'path';
 import { MessagePort, parentPort } from 'node:worker_threads';
 import { EVENTS, MAX_PROCS } from '../../../constants/workers.constants.js';
+import { parseHumanTimespan } from '../../../utils/parse-human-timespan.js';
 
 enum ETaskOperation {
   'explore',
@@ -157,7 +157,7 @@ class FileWalker {
     const results = [];
     let entry: Dirent | null = null;
     while ((entry = await dir.read().catch(() => null)) != null) {
-      this.newDirEntry(path, entry, results);
+      await this.newDirEntry(path, entry, results);
     }
 
     this.events.emit('newResult', { results });
@@ -261,11 +261,11 @@ class FileWalker {
     }
   }
 
-  private newDirEntry(
+  private async newDirEntry(
     path: string,
     entry: Dirent,
     results: { path: string; isTarget: boolean }[],
-  ): void {
+  ): Promise<void> {
     const subpath = join(path, entry.name);
     const shouldSkip =
       entry.isSymbolicLink() ||
@@ -275,10 +275,64 @@ class FileWalker {
       return;
     }
 
+    const isTarget = this.isTargetFolder(entry.name);
+    if (isTarget && this.searchConfig.ageFilter) {
+      const ageCutoffTimestamp = parseHumanTimespan(
+        this.searchConfig.ageFilter,
+      );
+      if (ageCutoffTimestamp !== null) {
+        const folderMtime =
+          await this.getModificationTimeOfNodeRelatedFile(subpath);
+        // If folderMtime is 0, it means no relevant file was found or accessible,
+        // so we can't filter by age. We should probably include it or handle this case.
+        // For now, let's include if mtime is 0 (can't determine age).
+        if (folderMtime !== 0 && folderMtime > ageCutoffTimestamp) {
+          return; // Skip if not older than ageFilter
+        }
+      }
+    }
+
     results.push({
       path: subpath,
-      isTarget: this.isTargetFolder(entry.name),
+      isTarget: isTarget,
     });
+  }
+
+  private async getModificationTimeOfNodeRelatedFile(
+    folderPath: string,
+  ): Promise<number> {
+    const parentDir = join(folderPath, '../');
+    const packageLockPath = join(parentDir, 'package-lock.json');
+    const packageJsonPath = join(parentDir, 'package.json');
+
+    let mtime = 0;
+
+    try {
+      const packageLockStat = await lstat(packageLockPath);
+      mtime = Math.max(mtime, packageLockStat.mtimeMs);
+    } catch (e) {
+      // package-lock.json not found or accessible
+    }
+
+    if (mtime === 0) {
+      try {
+        const packageJsonStat = await lstat(packageJsonPath);
+        mtime = Math.max(mtime, packageJsonStat.mtimeMs);
+      } catch (e) {
+        // package.json not found or accessible
+      }
+    }
+
+    if (mtime === 0) {
+      try {
+        const folderStat = await lstat(folderPath);
+        mtime = Math.max(mtime, folderStat.mtimeMs);
+      } catch (e) {
+        // folder itself not accessible
+      }
+    }
+
+    return mtime;
   }
 
   private isExcluded(path: string): boolean {

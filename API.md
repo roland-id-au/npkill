@@ -76,6 +76,17 @@ Gets the most recently modified file inside a directory (recursively).
 
 ---
 
+### `getNodeRelatedModificationTime$(path)`
+
+Retrieves the modification time of the most relevant Node.js related file (e.g., `package-lock.json`, `package.json`) in the parent directory of the given path, or the path itself if no such files are found.
+
+- **Parameters**:
+  - `path`: `string`
+
+- **Returns**: `Observable<number | null>`
+
+---
+
 ### `delete$(path, options?)`
 
 Deletes a folder, optionally as a dry-run. Only allowed if the folder is within the `target` of the initial scan.
@@ -128,6 +139,7 @@ interface ScanOptions {
   exclude?: string[];
   sortBy?: 'path' | 'size' | 'last-mod';
   performRiskAnalysis?: boolean; // Default: true
+  ageFilter?: string; // Filters results older than a specified timespan (e.g., "7d", "1m", "1y").
 }
 ```
 

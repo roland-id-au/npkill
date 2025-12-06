@@ -3,6 +3,7 @@ import EventEmitter from 'node:events';
 import { Dir } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { MessageChannel, MessagePort } from 'node:worker_threads';
+import * as fsPromises from 'fs/promises'; // Import fs/promises
 
 import { EVENTS } from '../../../../src/constants/workers.constants.js';
 import { ScanOptions } from '../../../../src/core/index.js';
@@ -54,13 +55,13 @@ const mockDir = {
 
 jest.unstable_mockModule('fs/promises', () => ({
   opendir: () => new Promise((resolve) => resolve(mockDir)),
-  lstat: () =>
+  lstat: jest.fn(() =>
     Promise.resolve({
-      blocks: 1,
-      size: 100,
+      mtimeMs: Date.now(), // Default mtimeMs for lstat mock
       isDirectory: () => false,
       isSymbolicLink: () => false,
     }),
+  ),
   readdir: () => Promise.resolve([]),
 }));
 
@@ -511,6 +512,286 @@ describe('FileWorker', () => {
       tunnelEmitter.postMessage({
         type: EVENTS.explore,
         value: { path: '/home/user/' },
+      });
+    });
+  });
+
+  describe('Age filtering', () => {
+    let lstatSpy: jest.SpyInstance;
+    const targetFolder = 'node_modules';
+    const parentPath = '/home/user/project1';
+    const fullTargetPath = join(parentPath, targetFolder);
+    const packageLockPath = join(parentPath, 'package-lock.json');
+    const packageJsonPath = join(parentPath, 'package.json');
+
+    beforeEach(() => {
+      // Restore initial mock before spying to avoid issues
+      jest.restoreAllMocks();
+      // Re-mock fs/promises with a jest.fn() for lstat specifically
+      jest.unstable_mockModule('fs/promises', () => ({
+        opendir: () => Promise.resolve(mockDir),
+        lstat: jest.fn(() =>
+          Promise.resolve({
+            mtimeMs: Date.now(), // Default mtimeMs for lstat mock
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          }),
+        ),
+        readdir: () => Promise.resolve([]),
+      }));
+
+      // Re-import the module to apply the new mock. This is tricky with ESM.
+      // For now, let's assume the lstatSpy directly targets the mock.
+      // If issues arise, a full module reset and re-import might be needed.
+      lstatSpy = jest.spyOn(fsPromises, 'lstat');
+
+      // Setup dirEntriesMock for all age filtering tests
+      dirEntriesMock = [
+        {
+          name: targetFolder,
+          isDirectory: () => true,
+          isSymbolicLink: () => false,
+        },
+      ];
+    });
+
+    afterEach(() => {
+      lstatSpy.mockRestore();
+    });
+
+    it('should not filter by age if ageFilter is not set', (done) => {
+      setExploreConfig({ targets: [targetFolder], rootPath: parentPath });
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([
+            { path: fullTargetPath, isTarget: true },
+          ]);
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
+      });
+    });
+
+    it('should filter out folders newer than the age cutoff (using package-lock.json)', (done) => {
+      // Mock package-lock.json to be 5 days old
+      lstatSpy.mockImplementation((filePath) => {
+        if (filePath === packageLockPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 5 * 24 * 60 * 60 * 1000,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats);
+        }
+        // Mock lstat for the actual folder too, in case package-lock.json isn't found
+        if (filePath === fullTargetPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 5 * 24 * 60 * 60 * 1000,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats);
+        }
+        return Promise.reject(new Error('File not found'));
+      });
+
+      setExploreConfig({
+        targets: [targetFolder],
+        rootPath: parentPath,
+        ageFilter: '7d',
+      }); // Filter older than 7 days
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([]); // Should be filtered out
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
+      });
+    });
+
+    it('should include folders older than the age cutoff (using package-lock.json)', (done) => {
+      // Mock package-lock.json to be 10 days old
+      lstatSpy.mockImplementation((filePath) => {
+        if (filePath === packageLockPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 10 * 24 * 60 * 60 * 1000,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats);
+        }
+        // Mock lstat for the actual folder too, in case package-lock.json isn't found
+        if (filePath === fullTargetPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 10 * 24 * 60 * 60 * 1000,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats);
+        }
+        return Promise.reject(new Error('File not found'));
+      });
+
+      setExploreConfig({
+        targets: [targetFolder],
+        rootPath: parentPath,
+        ageFilter: '7d',
+      }); // Filter older than 7 days
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([
+            { path: fullTargetPath, isTarget: true },
+          ]); // Should be included
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
+      });
+    });
+
+    it('should prioritize package-lock.json over package.json for modification time', (done) => {
+      // package-lock.json is newer than package.json, but both are older than 7 days
+      lstatSpy.mockImplementation((filePath) => {
+        if (filePath === packageLockPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 10 * 24 * 60 * 60 * 1000,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats); // 10 days old
+        }
+        if (filePath === packageJsonPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 15 * 24 * 60 * 60 * 1000,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats); // 15 days old
+        }
+        if (filePath === fullTargetPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 5 * 24 * 60 * 60 * 1000,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats); // 5 days old
+        }
+        return Promise.reject(new Error('File not found'));
+      });
+
+      setExploreConfig({
+        targets: [targetFolder],
+        rootPath: parentPath,
+        ageFilter: '7d',
+      }); // Filter older than 7 days
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([
+            { path: fullTargetPath, isTarget: true },
+          ]); // Should be included based on 10-day-old package-lock.json
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
+      });
+    });
+
+    it('should fall back to package.json if package-lock.json is not present', (done) => {
+      // No package-lock.json
+      lstatSpy.mockImplementation((filePath) => {
+        if (filePath === packageJsonPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 10 * 24 * 60 * 60 * 1000,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats); // 10 days old
+        }
+        if (filePath === fullTargetPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 5 * 24 * 60 * 60 * 1000,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats); // 5 days old
+        }
+        return Promise.reject(new Error('File not found'));
+      });
+
+      setExploreConfig({
+        targets: [targetFolder],
+        rootPath: parentPath,
+        ageFilter: '7d',
+      }); // Filter older than 7 days
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([
+            { path: fullTargetPath, isTarget: true },
+          ]); // Should be included based on 10-day-old package.json
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
+      });
+    });
+
+    it('should fall back to target folder mtime if neither package-lock.json nor package.json are present', (done) => {
+      // No package-lock.json or package.json
+      lstatSpy.mockImplementation((filePath) => {
+        if (filePath === fullTargetPath) {
+          return Promise.resolve({
+            mtimeMs: Date.now() - 10 * 24 * 60 * 60 * 1000,
+            isDirectory: () => true,
+            isSymbolicLink: () => false,
+          } as fsPromises.Stats); // 10 days old
+        }
+        return Promise.reject(new Error('File not found'));
+      });
+
+      setExploreConfig({
+        targets: [targetFolder],
+        rootPath: parentPath,
+        ageFilter: '7d',
+      }); // Filter older than 7 days
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([
+            { path: fullTargetPath, isTarget: true },
+          ]); // Should be included based on 10-day-old target folder
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
+      });
+    });
+
+    it('should include folder if mtime cannot be determined (mtime is 0)', (done) => {
+      // Simulate inaccessible files
+      lstatSpy.mockImplementation((filePath) =>
+        Promise.reject(new Error('Permission denied')),
+      );
+
+      setExploreConfig({
+        targets: [targetFolder],
+        rootPath: parentPath,
+        ageFilter: '7d',
+      }); // Filter older than 7 days
+      tunnelEmitter.on('message', (message) => {
+        if (message.type === EVENTS.scanResult) {
+          expect(message.value.results).toEqual([
+            { path: fullTargetPath, isTarget: true },
+          ]); // Should be included if age cannot be determined
+          done();
+        }
+      });
+      tunnelEmitter.postMessage({
+        type: EVENTS.explore,
+        value: { path: parentPath },
       });
     });
   });

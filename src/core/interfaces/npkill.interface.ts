@@ -66,6 +66,16 @@ export interface NpkillInterface {
   getNewestFile$(path: string): Observable<GetNewestFileResult | null>;
 
   /**
+   * Retrieves the modification time of the most relevant Node.js related file
+   * (e.g., package-lock.json, package.json) in the parent directory of the
+   * given path, or the path itself if no such files are found.
+   * @param path The path to a target folder (e.g., node_modules).
+   * @returns Observable that outputs a value with the modification timestamp
+   * in milliseconds, or null if no modification time could be determined.
+   */
+  getNodeRelatedModificationTime$(path: string): Observable<number | null>;
+
+  /**
    * Deletes the specified directory. For security purposes, this directory
    * must be contained within the `target` path defined when initiating the scan
    * with `startScan$` or throw an exception.

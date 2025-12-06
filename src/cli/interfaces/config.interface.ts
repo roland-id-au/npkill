@@ -14,4 +14,6 @@ export interface IConfig {
   yes: boolean;
   jsonStream: boolean;
   jsonSimple: boolean;
+  ageFilter: string;
+  deleteAsDiscovered: boolean;
 }

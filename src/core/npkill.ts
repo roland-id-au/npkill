@@ -111,6 +111,24 @@ export class Npkill implements NpkillInterface {
     );
   }
 
+  getNodeRelatedModificationTime$(path: string): Observable<number | null> {
+    const { fileService } = this.services;
+    this.logger.info(`Calculating node-related modification time for ${path}`);
+    return from(fileService.getNodeRelatedModificationTime(path)).pipe(
+      tap((timestamp) => {
+        if (timestamp !== null) {
+          this.logger.info(
+            `Node-related modification time for ${path}: ${timestamp}`,
+          );
+        } else {
+          this.logger.info(
+            `Could not determine node-related modification time for ${path}`,
+          );
+        }
+      }),
+    );
+  }
+
   delete$(path: string, options?: DeleteOptions): Observable<DeleteResult> {
     const { fileService } = this.services;
     this.logger.info(

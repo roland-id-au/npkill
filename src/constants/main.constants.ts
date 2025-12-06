@@ -24,6 +24,8 @@ export const DEFAULT_CONFIG: IConfig = {
   yes: false,
   jsonStream: false,
   jsonSimple: false,
+  ageFilter: '',
+  deleteAsDiscovered: false,
 };
 
 export const MARGINS = {

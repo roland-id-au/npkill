@@ -29,13 +29,14 @@ export class ScanService {
   constructor(private readonly npkill: Npkill) {}
 
   scan(config: IConfig): Observable<CliScanFoundFolder> {
-    const { targets, exclude, sortBy } = config;
+    const { targets, exclude, sortBy, ageFilter } = config;
 
     const params: ScanOptions = {
       targets,
       exclude,
       performRiskAnalysis: true,
       sortBy: sortBy as SortBy,
+      ageFilter,
     };
 
     const results$ = this.npkill.startScan$(config.folderRoot, params);

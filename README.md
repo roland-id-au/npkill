@@ -130,6 +130,7 @@ After pressing <kbd>V</kbd> to enter range selection mode:
 | --config                         | Path to a custom .npkillrc configuration file. By default, npkill looks for `~/.npkillrc`.                                                                                          |
 | -d, --directory                  | Set the directory from which to begin searching. By default, starting-point is .                                                                                                    |
 | -D, --delete-all                 | Automatically delete all node_modules folders that are found. Suggested to be used together with `-x`.                                                                              |
+| -Ds, --delete-as-discovered      | Delete target folders as they are discovered, instead of waiting for the full scan to complete. Implies `--yes`.                                                                    |
 | -e, --hide-errors                | Hide errors if any                                                                                                                                                                  |
 | -E, --exclude                    | Exclude directories from search (directory list must be inside double quotes "", each directory separated by ',' ) Example: "ignore1, ignore2"                                      |
 | -f, --full                       | Start searching from the home of the user (example: "/home/user" in linux)                                                                                                          |
@@ -137,6 +138,7 @@ After pressing <kbd>V</kbd> to enter range selection mode:
 | -h, --help, ?                    | Show this help page and exit                                                                                                                                                        |
 | -nu, --no-check-update           | Don't check for updates on startup                                                                                                                                                  |
 | -s, --sort                       | Sort results by: `size`, `path` or `last-mod`                                                                                                                                       |
+| -a, --age                        | Filter results older than a specified timespan (e.g., "7d", "1m", "1y").                                                                                                            |
 | -t, --target                     | Specify the name of the directories you want to search for (by default, it's 'node_modules'). You can define multiple targets separating with comma. Ej. `-t node_modules,.cache,`. |
 |                                  |
 | -x, --exclude-hidden-directories | Exclude hidden directories ("dot" directories) from search.                                                                                                                         |

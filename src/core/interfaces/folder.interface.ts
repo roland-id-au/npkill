@@ -35,6 +35,8 @@ export interface ScanOptions {
   sortBy?: SortBy;
   /** Whether to perform risk analysis on found directories. Default: true. */
   performRiskAnalysis?: boolean; // Default: true
+  /** Filters results older than a specified timespan (e.g., "7d", "1m", "1y"). */
+  ageFilter?: string;
   // maxConcurrentScans?: number; // Need to implement this.
 }
 

@@ -65,6 +65,16 @@ export interface IFileService {
   ) => Promise<GetNewestFileResult | null>;
 
   /**
+   * Retrieves the modification time of the most relevant Node.js related file
+   * (e.g., package-lock.json, package.json) in the parent directory of the
+   * given path, or the path itself if no such files are found.
+   * @param path The path to a target folder (e.g., node_modules).
+   * @returns Promise resolving to a modification timestamp in milliseconds,
+   * or null if no modification time could be determined.
+   */
+  getNodeRelatedModificationTime: (path: string) => Promise<number | null>;
+
+  /**
    * Retrieves file statistics for all files in a directory.
    * @param dirname Directory to analyze.
    * @returns Promise resolving to array of file statistics.

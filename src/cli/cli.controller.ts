@@ -43,6 +43,7 @@ import { LoggerService } from '../core/services/logger.service.js';
 import { ScanStatus } from '../core/interfaces/search-status.model.js';
 import { isSafeToDelete } from '../utils/is-safe-to-delete.js';
 import { getFileContent } from '../utils/get-file-content.js';
+import { parseHumanTimespan } from '../../utils/parse-human-timespan.js';
 import { ResultDetailsUi } from './ui/components/result-details.ui.js';
 import { ScanService } from './services/scan.service.js';
 import { JsonOutputService } from './services/json-output.service.js';
@@ -523,6 +524,25 @@ export class CliController {
       this.exitWithError();
     }
 
+    if (options.isTrue('age')) {
+      const ageFilter = options.getString('age');
+      if (ageFilter) {
+        if (parseHumanTimespan(ageFilter) === null) {
+          console.log(pc.bold(pc.bgRed(pc.white(' Invalid age format '))));
+          console.log(
+            `The provided age format "${pc.red(ageFilter)}" is invalid. Please use formats like "7d", "1m", "1y".`,
+          );
+          this.exitWithError();
+        }
+        this.config.ageFilter = ageFilter;
+      }
+    }
+
+    if (options.isTrue('delete-as-discovered')) {
+      this.config.deleteAsDiscovered = true;
+      this.config.yes = true; // Implies --yes for automatic deletion
+    }
+
     // Remove trailing slash from folderRoot for consistency
     this.config.folderRoot = this.config.folderRoot.replace(/[/\\]$/, '');
   }
@@ -722,7 +742,12 @@ export class CliController {
             }),
           10, // Limit to 10 concurrent stat calculations at a time
         ),
-        tap((folder) => this.jsonOutputService.processResult(folder)),
+        tap((folder) => {
+          this.jsonOutputService.processResult(folder);
+          if (this.config.deleteAsDiscovered) {
+            this.deleteFolder(folder);
+          }
+        }),
       )
       .subscribe({
         error: (error) => this.jsonOutputService.writeError(error),
@@ -781,7 +806,9 @@ export class CliController {
     this.searchStatus.completeStatCalculation();
     this.finishFolderStats();
 
-    if (this.config.deleteAll) {
+    if (this.config.deleteAsDiscovered) {
+      this.deleteFolder(folder);
+    } else if (this.config.deleteAll) {
       this.deleteFolder(folder);
     }
   }
